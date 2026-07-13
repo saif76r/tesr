@@ -8,11 +8,10 @@ import { motion, AnimatePresence } from 'motion/react';
 import { X, ChevronLeft, ChevronRight, Calendar, Tag, ArrowUpRight, Loader2 } from 'lucide-react';
 
 const fallbackImages = [
-  'https://images.unsplash.com/photo-1531403009284-440f080d1e12?w=600&auto=format&fit=crop&q=80',
-  'https://images.unsplash.com/photo-1540575467063-178a50c2df87?w=600&auto=format&fit=crop&q=80',
-  'https://images.unsplash.com/photo-1505751172876-fa1923c5c528?w=600&auto=format&fit=crop&q=80',
-  'https://images.unsplash.com/photo-1513151233558-d860c5398176?w=600&auto=format&fit=crop&q=80',
-  'https://images.unsplash.com/photo-1550751827-4bd374c3f58b?w=600&auto=format&fit=crop&q=80'
+  'https://images.unsplash.com/photo-1531403009284-440f080d1e12?w=500&auto=format&fit=crop&q=70',
+  'https://images.unsplash.com/photo-1540575467063-178a50c2df87?w=500&auto=format&fit=crop&q=70',
+  'https://images.unsplash.com/photo-1505751172876-fa1923c5c528?w=500&auto=format&fit=crop&q=70',
+  'https://images.unsplash.com/photo-1513151233558-d860c5398176?w=500&auto=format&fit=crop&q=70'
 ];
 
 const rawImages = [
@@ -51,8 +50,7 @@ interface GalleryItem {
   date: string;
 }
 
-// অ্যাডভান্সড Intersection Observer লেজি-লোডিং ইমেজ কার্ড
-function GalleryCard({ item, onClick }: { item: GalleryItem; onClick: () => void }) {
+function GalleryCard({ item, index, onClick }: { item: GalleryItem; index: number; onClick: () => void }) {
   const [isInView, setIsInView] = useState(false);
   const [isLoaded, setIsLoaded] = useState(false);
   const [imgSrc, setImgSrc] = useState(item.url);
@@ -63,16 +61,13 @@ function GalleryCard({ item, onClick }: { item: GalleryItem; onClick: () => void
       ([entry]) => {
         if (entry.isIntersecting) {
           setIsInView(true);
-          observer.disconnect(); // একবার স্ক্রিনে চলে আসলে অবজারভার বন্ধ করে দেবে
+          observer.disconnect();
         }
       },
-      { rootMargin: '100px' } // স্ক্রিনে আসার ১০০ পিক্সেল আগেই ব্যাকগ্রাউন্ডে ডাউনলোড শুরু হবে
+      { rootMargin: '300px' } // কার্ড আসার ৩০০ পিক্সেল আগেই প্রি-লোড স্টার্ট হবে
     );
 
-    if (cardRef.current) {
-      observer.observe(cardRef.current);
-    }
-
+    if (cardRef.current) observer.observe(cardRef.current);
     return () => observer.disconnect();
   }, []);
 
@@ -82,20 +77,25 @@ function GalleryCard({ item, onClick }: { item: GalleryItem; onClick: () => void
       onClick={onClick}
       className="group relative rounded-2xl overflow-hidden bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/40 dark:border-zinc-800/80 shadow-md hover:shadow-xl hover:scale-[1.01] transition-all duration-300 cursor-pointer h-72 flex flex-col justify-end"
     >
-      {/* ইমেজ পুরোপুরি ডাউনলোড হওয়ার আগ পর্যন্ত এই সুন্দর শিমার স্পিনারটি থাকবে */}
       {!isLoaded && (
-        <div className="absolute inset-0 flex items-center justify-center bg-zinc-200 dark:bg-zinc-800 animate-pulse">
+        <div className="absolute inset-0 flex items-center justify-center bg-zinc-200 dark:bg-zinc-800">
           <Loader2 className="w-5 h-5 animate-spin text-emerald-500" />
         </div>
       )}
       
-      {/* শুধু যখন স্ক্রোলে সামনে আসবে তখনই src অ্যাট্রিবিউট পাবে */}
       {isInView && (
         <img 
           src={imgSrc} 
-          alt={item.title} 
+          alt={item.title}
+          // @ts-ignore - প্রথম দিকের আল্ট্রা ফাস্ট রেন্ডারিং এর জন্য
+          fetchpriority={index < 8 ? "high" : "low"}
           onLoad={() => setIsLoaded(true)}
-          onError={() => setImgSrc(item.backupUrl)}
+          onError={() => {
+            if (imgSrc !== item.backupUrl) {
+              setImgSrc(item.backupUrl);
+              setIsLoaded(true); 
+            }
+          }}
           className={`absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ${
             isLoaded ? 'opacity-100' : 'opacity-0'
           }`} 
@@ -134,9 +134,12 @@ export default function GalleryView() {
     const title = parts[1] || 'BGI Media Archive';
     const date = parts[2] || 'Recent';
 
+    // স্পেস এরর ফিক্স: Vercel সার্ভারের জন্য ফাইলপাথ এনকোড করা হলো
+    const encodedFileName = encodeURIComponent(fileName.trim());
+
     return {
       id: index + 1,
-      url: `/gallery/${fileName}`,
+      url: `/gallery/${encodedFileName}`,
       backupUrl: fallbackImages[index % fallbackImages.length],
       category: category.trim(),
       title: title.trim(),
@@ -177,15 +180,15 @@ export default function GalleryView() {
 
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
         {filteredItems.map((item, index) => (
-          <GalleryCard key={item.id} item={item} onClick={() => setLightboxIndex(index)} />
+          <GalleryCard key={item.id} item={item} index={index} onClick={() => setLightboxIndex(index)} />
         ))}
       </div>
 
       <AnimatePresence>
         {lightboxIndex !== null && filteredItems[lightboxIndex] && (
-          <div className="fixed inset-0 z-50 flex flex-col items-center justify-center p-4 bg-zinc-950/95 backdrop-blur-md text-white select-none">
+          <div className="fixed inset-0 z-50 flex flex-col items-center justify-center p-4 bg-zinc-950/95 backdrop-blur-md text-white select-none" onClick={() => setLightboxIndex(null)}>
             
-            <div className="w-full max-w-5xl flex items-center justify-between mb-4 px-2">
+            <div className="w-full max-w-5xl flex items-center justify-between mb-4 px-2" onClick={e => e.stopPropagation()}>
               <div className="text-left">
                 <span className="text-[10px] text-emerald-400 font-mono uppercase tracking-widest block">{filteredItems[lightboxIndex].category} Node</span>
                 <h3 className="font-sans font-black text-sm text-white">{filteredItems[lightboxIndex].title}</h3>
@@ -195,31 +198,29 @@ export default function GalleryView() {
               </button>
             </div>
 
-            <div className="relative w-full max-w-4xl max-h-[70vh] flex items-center justify-center">
+            <div className="relative w-full max-w-4xl max-h-[70vh] flex items-center justify-center" onClick={e => e.stopPropagation()}>
               <button 
-                onClick={() => setLightboxIndex((lightboxIndex - 1 + filteredItems.length) % filteredItems.length)} 
+                onClick={(e) => { e.stopPropagation(); setLightboxIndex((lightboxIndex - 1 + filteredItems.length) % filteredItems.length); }} 
                 className="absolute left-4 p-2 rounded-xl bg-white/10 hover:bg-white/25 text-white hover:scale-105 transition-all z-10"
               >
                 <ChevronLeft className="w-6 h-6" />
               </button>
 
-              <motion.img 
+              <img 
                 key={filteredItems[lightboxIndex].id}
-                initial={{ opacity: 0, scale: 0.95 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.95 }}
-                transition={{ duration: 0.2 }}
                 src={filteredItems[lightboxIndex].url} 
                 alt={filteredItems[lightboxIndex].title} 
                 className="max-w-full max-h-[70vh] object-contain rounded-2xl shadow-2xl border border-white/10"
                 onError={(e) => {
                   const target = e.target as HTMLImageElement;
-                  target.src = filteredItems[lightboxIndex].backupUrl;
+                  if (target.src !== filteredItems[lightboxIndex].backupUrl) {
+                    target.src = filteredItems[lightboxIndex].backupUrl;
+                  }
                 }}
               />
 
               <button 
-                onClick={() => setLightboxIndex((lightboxIndex + 1) % filteredItems.length)} 
+                onClick={(e) => { e.stopPropagation(); setLightboxIndex((lightboxIndex + 1) % filteredItems.length); }} 
                 className="absolute right-4 p-2 rounded-xl bg-white/10 hover:bg-white/25 text-white hover:scale-105 transition-all z-10"
               >
                 <ChevronRight className="w-6 h-6" />
