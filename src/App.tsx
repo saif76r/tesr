@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, lazy, Suspense } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
 import { 
   onAuthStateChanged, 
@@ -25,21 +25,20 @@ import {
 } from 'firebase/firestore';
 import { auth, db } from './firebase';
 
+// ১. Vercel ডেডলক ফিক্স: ডিরেক্ট স্ট্যাটিক ইমপোর্ট (Lazy Loading বাতিল করা হলো)
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import Hero from './components/Hero';
-
-// ডাইনামিক ইমপোর্ট (Lazy Loading) - যা লোডিং ইস্যু এবং স্পীড ফিক্স করবে
-const AboutView = lazy(() => import('./components/AboutView'));
-const LeadershipView = lazy(() => import('./components/LeadershipView'));
-const DepartmentView = lazy(() => import('./components/DepartmentView'));
-const ActivitiesView = lazy(() => import('./components/ActivitiesView'));
-const EventPortal = lazy(() => import('./components/EventPortal'));
-const GalleryView = lazy(() => import('./components/GalleryView'));
-const ContactView = lazy(() => import('./components/ContactView'));
-const ComplaintView = lazy(() => import('./components/ComplaintView'));
-const DashboardView = lazy(() => import('./components/DashboardView'));
-const AuthView = lazy(() => import('./components/AuthView'));
+import AboutView from './components/AboutView';
+import LeadershipView from './components/LeadershipView';
+import DepartmentView from './components/DepartmentView';
+import ActivitiesView from './components/ActivitiesView';
+import EventPortal from './components/EventPortal';
+import GalleryView from './components/GalleryView';
+import ContactView from './components/ContactView';
+import ComplaintView from './components/ComplaintView';
+import DashboardView from './components/DashboardView';
+import AuthView from './components/AuthView';
 
 import { UserProfile, Complaint, Ticket, AppNotification } from './types';
 
@@ -53,22 +52,21 @@ interface SparkleParticle {
   duration: number;
 }
 
-// স্পার্কল অপ্টিমাইজড: পারফরম্যান্স বুস্টের জন্য মাউন্ট হওয়ার পর ডাইনামিকালি জেনারেট হবে
 function GlobalSparkleBackground() {
   const [particles, setParticles] = useState<SparkleParticle[]>([]);
   const colors = ['#38bdf8', '#818cf8', '#fbbf24', '#34d399', '#f472b6', '#ffffff'];
 
   useEffect(() => {
     const isMobile = window.innerWidth < 768;
-    const count = isMobile ? 15 : 30; // মোবাইলে কণার সংখ্যা কমানো হয়েছে
+    const count = isMobile ? 15 : 30;
 
     const generated = Array.from({ length: count }).map((_, i) => ({
       id: i,
       left: `${Math.random() * 100}%`,
       top: `${Math.random() * 100}%`,
-      size: Math.random() * 7 + 3, 
+      size: Math.random() * 6 + 3, 
       color: colors[Math.floor(Math.random() * colors.length)],
-      delay: Math.random() * 3,
+      delay: Math.random() * 2,
       duration: Math.random() * 3 + 3,
     }));
     setParticles(generated);
@@ -237,14 +235,6 @@ export default function App() {
   };
   const handleChangePassword = async (pass: string) => { if (auth.currentUser) await updatePassword(auth.currentUser, pass); };
 
-  // আলাদা ভিউ লোড হওয়ার সময় দেখানোর জন্য হালকা ও সুন্দর স্পিনার
-  const ViewLoadingFallback = () => (
-    <div className="flex flex-col items-center justify-center min-h-[45vh] space-y-3">
-      <div className="w-8 h-8 border-3 border-emerald-500 border-t-transparent rounded-full animate-spin"></div>
-      <p className="text-[10px] font-mono text-zinc-400 uppercase tracking-widest">Loading Module Node...</p>
-    </div>
-  );
-
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-[#020617] transition-colors duration-300 flex flex-col justify-between relative overflow-hidden z-0">
       <GlobalSparkleBackground />
@@ -268,7 +258,8 @@ export default function App() {
             <span className="text-xs font-mono tracking-widest text-indigo-500">Connecting to BGI Core...</span>
           </div>
         ) : (
-          <Suspense fallback={<ViewLoadingFallback />}>
+          <>
+            {/* ২. সরাসরি রেন্ডারিং (কোনো Suspense ডেডলক থাকবে না) */}
             {activeView === 'home' && <Hero onNavigate={handleNavigate} />}
 
             {activeView.startsWith('about-') && (
@@ -302,7 +293,7 @@ export default function App() {
             {activeView === 'auth-login' && (
               <AuthView onLogin={handleLogin} onNavigate={handleNavigate} onResetPassword={handleResetPassword} />
             )}
-          </Suspense>
+          </>
         )}
       </main>
 
