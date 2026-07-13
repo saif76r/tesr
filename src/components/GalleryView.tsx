@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, ChevronLeft, ChevronRight, Calendar, Tag, ArrowUpRight, Loader2 } from 'lucide-react';
 
@@ -51,31 +51,56 @@ interface GalleryItem {
   date: string;
 }
 
+// অ্যাডভান্সড Intersection Observer লেজি-লোডিং ইমেজ কার্ড
 function GalleryCard({ item, onClick }: { item: GalleryItem; onClick: () => void }) {
+  const [isInView, setIsInView] = useState(false);
   const [isLoaded, setIsLoaded] = useState(false);
   const [imgSrc, setImgSrc] = useState(item.url);
+  const cardRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setIsInView(true);
+          observer.disconnect(); // একবার স্ক্রিনে চলে আসলে অবজারভার বন্ধ করে দেবে
+        }
+      },
+      { rootMargin: '100px' } // স্ক্রিনে আসার ১০০ পিক্সেল আগেই ব্যাকগ্রাউন্ডে ডাউনলোড শুরু হবে
+    );
+
+    if (cardRef.current) {
+      observer.observe(cardRef.current);
+    }
+
+    return () => observer.disconnect();
+  }, []);
 
   return (
     <div 
+      ref={cardRef}
       onClick={onClick}
       className="group relative rounded-2xl overflow-hidden bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/40 dark:border-zinc-800/80 shadow-md hover:shadow-xl hover:scale-[1.01] transition-all duration-300 cursor-pointer h-72 flex flex-col justify-end"
     >
+      {/* ইমেজ পুরোপুরি ডাউনলোড হওয়ার আগ পর্যন্ত এই সুন্দর শিমার স্পিনারটি থাকবে */}
       {!isLoaded && (
         <div className="absolute inset-0 flex items-center justify-center bg-zinc-200 dark:bg-zinc-800 animate-pulse">
           <Loader2 className="w-5 h-5 animate-spin text-emerald-500" />
         </div>
       )}
       
-      <img 
-        src={imgSrc} 
-        alt={item.title} 
-        loading="lazy"
-        onLoad={() => setIsLoaded(true)}
-        onError={() => setImgSrc(item.backupUrl)}
-        className={`absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ${
-          isLoaded ? 'opacity-100' : 'opacity-0'
-        }`} 
-      />
+      {/* শুধু যখন স্ক্রোলে সামনে আসবে তখনই src অ্যাট্রিবিউট পাবে */}
+      {isInView && (
+        <img 
+          src={imgSrc} 
+          alt={item.title} 
+          onLoad={() => setIsLoaded(true)}
+          onError={() => setImgSrc(item.backupUrl)}
+          className={`absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ${
+            isLoaded ? 'opacity-100' : 'opacity-0'
+          }`} 
+        />
+      )}
       
       <div className="absolute inset-0 bg-gradient-to-t from-zinc-950 via-zinc-950/20 to-transparent opacity-60 group-hover:opacity-85 transition-opacity"></div>
 
@@ -101,7 +126,6 @@ export default function GalleryView() {
 
   const categories = ['All', 'Events', 'Workshops', 'Volunteers', 'Awards', 'Cultural Programs', 'Seminars'];
 
-  // সেফ স্লিপিং মেকানিজম (ক্র্যাশ প্রিভেনশন লক)
   const galleryItems: GalleryItem[] = rawImages.map((fileName, index) => {
     const nameWithoutExt = fileName.substring(0, fileName.lastIndexOf('.')) || fileName;
     const parts = nameWithoutExt.split('_');
